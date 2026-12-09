@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1215">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Track Log">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
+<title>Track Day Log</title>
+<style>
+/* Layout: one column, bottom tab bar, cards per stage of a session (before, off track, advice). Built for gloves-off, sun-glare use in a paddock. */
+:root{
+  --bg:#edf0f2; --surface:#ffffff; --field:#f6f8f9; --ink:#12171c; --muted:#56616b; --line:#d3dade;
+  --accent:#0b7285; --accent-ink:#ffffff; --soft:#dcf0f3;
+  --good:#1d7443; --warn:#8f6200; --bad:#bb242b; --warn-bg:#fbf0d4; --bad-bg:#fbe3e4; --good-bg:#dff1e6;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1215; --surface:#161b1f; --field:#0f1317; --ink:#e7ecef; --muted:#93a0aa; --line:#29313a;
+    --accent:#3cc4d6; --accent-ink:#06222a; --soft:#113038;
+    --good:#4cc380; --warn:#e3ad3c; --bad:#ff7075; --warn-bg:#33290f; --bad-bg:#381518; --good-bg:#0f2a1b;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1215; --surface:#161b1f; --field:#0f1317; --ink:#e7ecef; --muted:#93a0aa; --line:#29313a;
+  --accent:#3cc4d6; --accent-ink:#06222a; --soft:#113038;
+  --good:#4cc380; --warn:#e3ad3c; --bad:#ff7075; --warn-bg:#33290f; --bad-bg:#381518; --good-bg:#0f2a1b;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 var(--sans);margin:0;
+  padding-block-start:12px;padding-block-end:92px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  -webkit-text-size-adjust:100%}
+#app{max-width:680px;margin:0 auto;min-width:0}
+h1{font-size:1.15rem;margin:0}
+h2{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;font-weight:700}
+h3{font-size:1rem;margin:14px 0 6px}
+p{margin:6px 0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px;min-width:0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row.sp{justify-content:space-between}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media (max-width:380px){.g3{grid-template-columns:1fr 1fr}}
+.f{display:flex;flex-direction:column;gap:4px;min-width:0}
+.f>span{font-size:.78rem;color:var(--muted)}
+input,select,textarea{font:inherit;font-size:17px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%;min-width:0}
+input[type=range]{padding:0;accent-color:var(--accent);height:34px}
+input[type=file]{padding:8px;font-size:15px}
+textarea{min-height:84px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button{font:inherit;font-weight:600;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:11px 14px;min-height:44px;cursor:pointer}
+button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.sm{min-height:34px;padding:5px 10px;font-size:.88rem}
+button.dng{color:var(--bad);border-color:var(--bad)}
+button[disabled]{opacity:.5}
+.chip{border-radius:999px;padding:6px 12px;min-height:36px;font-weight:500;font-size:.92rem}
+.chip.on{background:var(--soft);border-color:var(--accent);color:var(--ink);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.muted{color:var(--muted)}
+.small{font-size:.85rem}
+.mono,.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.tag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:.78rem;font-weight:700;background:var(--soft)}
+.tag.warn{background:var(--warn-bg);color:var(--warn)} .tag.bad{background:var(--bad-bg);color:var(--bad)} .tag.good{background:var(--good-bg);color:var(--good)}
+.banner{border-radius:10px;padding:10px 12px;margin:0 0 12px;background:var(--warn-bg);color:var(--warn);font-size:.92rem}
+.banner.bad{background:var(--bad-bg);color:var(--bad)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;gap:4px;
+  padding:6px max(10px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));z-index:5}
+nav button{flex:1;border:0;background:transparent;font-size:.8rem;padding:8px 2px;border-radius:8px;color:var(--muted)}
+nav button.on{background:var(--soft);color:var(--ink)}
+.scroller{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600;font-size:.75rem}
+.sess{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.sess button{white-space:nowrap}
+.adv{border-left:4px solid var(--accent);padding:2px 0 2px 10px;margin:8px 0}
+.adv b{font-variant-numeric:tabular-nums}
+details{border-top:1px solid var(--line);padding:8px 0}
+details>summary{cursor:pointer;font-weight:700;min-height:32px}
+.setrow{display:grid;grid-template-columns:1fr 92px;gap:8px;align-items:center;margin:8px 0}
+.setrow .lab{min-width:0}
+.setrow .lab small{display:block;color:var(--muted);font-size:.75rem}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:.9rem}
+.kv dt{color:var(--muted)} .kv dd{margin:0}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(()=>{
+'use strict';
+/* ---------- helpers ---------- */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const KEY='tdl:v1';
+const PSI_PER_BAR=14.5038;
+const nowIso=()=>new Date().toISOString();
+const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const hm=iso=>iso?new Date(iso).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'–';
+const dLabel=ds=>{try{return new Date(ds+'T12:00:00').toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',year:'numeric'})}catch(e){return ds}};
+const parseNum=v=>{if(v==null)return null;const t=String(v).trim().replace(',','.');if(t==='')return null;const n=Number(t);return Number.isFinite(n)?n:null};
+
+/* ---------- state ---------- */
+let S, memOnly=false;
+const DEFAULT_TAGS={
+  intent:['Corner entry','Corner exit','Braking','Line / consistency','Chasing lap time','Following / chasing a rider','Tyre or setup test','Easing off'],
+  feelF:['Stable','Vague / numb','Pushes wide','Tucks','Chatter','Dives on brakes','Harsh'],
+  feelR:['Stable','Spins / slides','Pumps','Squats on exit','Chatter','Pushes wide on exit','Harsh']
+};
+function seed(){
+  return {v:1,
+    meta:{created:nowIso(),lastChange:null,lastExport:null},
+    settings:{pUnit:'psi',tolPsi:1.0,tempWin:4,effortWin:15,warmWin:5,minN:3},
+    ui:{tab:'session',dayId:null,sessionId:null,histTrack:null,histAir:null},
+    bike:{
+      name:'Ducati Panigale V2 (2021)',
+      notes:{
+        riderWeight:'',
+        forkSpring:'Race Tech, increased rate for rider weight (rate not yet entered)',
+        forkInternals:'Race Tech Gold pistons (as stated; exact part not yet entered)',
+        shockSpring:'',
+        warmers:'Capit, front and rear independently adjustable; stated range about 30 to 100 °C'
+      },
+      adjusters:[
+        {id:'f_pre',end:'F',label:'Fork preload',unit:'turns',ref:'Turns from fully open (counter-clockwise). Set both legs the same.'},
+        {id:'f_comp',end:'F',label:'Fork compression',unit:'turns',ref:'Turns open from fully closed (clockwise, "0"). Both legs the same.'},
+        {id:'f_reb',end:'F',label:'Fork rebound',unit:'turns',ref:'Turns open from fully closed (clockwise, "0"). Both legs the same.'},
+        {id:'sag_f',end:'F',label:'Front rider sag',unit:'mm',ref:'Measured with rider in riding gear and position (rider sag).',kind:'measure'},
+        {id:'r_pre',end:'R',label:'Shock preload',unit:'mm',ref:'K-Tech: 1 turn of the preload nut = 2 mm. Reference point to confirm.'},
+        {id:'r_len',end:'R',label:'Shock length',unit:'mm',ref:'K-Tech: 1 turn of the rod = 1 mm. Sheet lists 316 ±6 mm.'},
+        {id:'r_comp',end:'R',label:'Shock compression (black)',unit:'clicks',ref:'Clicks out from fully closed (clockwise). Range 32 clicks.',max:32},
+        {id:'r_reb',end:'R',label:'Shock rebound (natural)',unit:'clicks',ref:'Clicks out from fully closed (clockwise). Range 32 clicks.',max:32},
+        {id:'r_byp',end:'R',label:'Shock bypass valve (red)',unit:'clicks',ref:'Clicks out from fully closed (clockwise). Range 16 clicks.',max:16},
+        {id:'sag_r',end:'R',label:'Rear rider sag',unit:'mm',ref:'Measured with rider in riding gear and position (rider sag).',kind:'measure'}
+      ],
+      baseline:{sag_f:35,sag_r:30}
+    },
+    tyres:[{id:uid(),brand:'Metzeler',model:'M9 RR',compound:'',pos:'both',size:'',tgtHot:'',warmer:'',source:'',note:'Entered from your description. Add size, compound and any maker pressure or warmer guidance with its source.'}],
+    tracks:[],
+    days:[],
+    sessions:[],
+    tags:{intent:[],feelF:[],feelR:[]},
+    rules:[
+      {id:'r1',text:'Leave tyre warmers on for 1 h 15 min at most. Do not leave them on all day, and do not leave the bike in hot sun with warmers on.',source:'Pirelli tyre technician Dave Fuller, AMCN (Pirelli, not Metzeler)',url:'https://amcn.com.au/?p=15953'},
+      {id:'r2',text:'Pressures can change between four and six psi depending on the ambient temperature.',source:'Salvo Pennisi, Head of Motorcycle Testing, Pirelli, via Bennetts BikeSocial (Pirelli, not Metzeler)',url:'https://www.bennetts.co.uk/bikesocial/news-and-views/advice/biking-tips/tyre-warmers-guide'},
+      {id:'r3',text:'The colder it is, the lower the warmer temperature should be, to avoid tyres cooling down while riding.',source:'Michelin track tyre pressure guidance (Michelin, not Metzeler)',url:'https://www.michelin.com.my/tips-and-advice/tyre-pressure/on-track'},
+      {id:'r4',text:'Hot tyre pressures need to be taken as soon as you arrive in the pits after a session.',source:'Bridgestone recommendation as quoted by twotyres.co.uk (Bridgestone, not Metzeler)',url:'https://twotyres.co.uk/?p=16236'},
+      {id:'r5',text:'Michelin advises not releasing air mid-session based on a hot reading, as pressure rises naturally in the first laps. Some riders adjust hot pressures between sessions; record what you changed and what resulted.',source:'Michelin track tyre pressure guidance; rider practice from Ducati forum threads',url:'https://www.michelinman.com/motorcycle/tips-and-advice/tips-to-take-care-of-motorcycle-tires/tire-pressure-on-track'}
+    ]
+  };
+}
+function load(){
+  try{const r=localStorage.getItem(KEY); if(r){S=JSON.parse(r); S.ui=S.ui||{}; S.tags=S.tags||{intent:[],feelF:[],feelR:[]}; return}}catch(e){memOnly=true}
+  S=seed();
+}
+let saveT=null;
+function save(now){
+  clearTimeout(saveT);
+  const go=()=>{try{localStorage.setItem(KEY,JSON.stringify(S)); if(memOnly)memOnly=false}catch(e){memOnly=true}};
+  if(now)go(); else saveT=setTimeout(go,150);
+}
+function touch(){S.meta.lastChange=nowIso();save()}
+addEventListener('pagehide',()=>save(true));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')save(true)});
+
+/* ---------- units ---------- */
+const bar=()=>S.settings.pUnit==='bar';
+const toUnit=p=>bar()?p/PSI_PER_BAR:p;
+const fromUnit=v=>bar()?v*PSI_PER_BAR:v;
+const uLabel=()=>bar()?'bar':'psi';
+const fmtP=p=>p==null?'–':(bar()?toUnit(p).toFixed(2):p.toFixed(1));
+const fmtPIn=p=>p==null?'':(bar()?toUnit(p).toFixed(2):String(Math.round(p*100)/100));
+const fmtD=d=>d==null?'–':(d>0.0001?'+':d<-0.0001?'−':'±')+(bar()?Math.abs(d/PSI_PER_BAR).toFixed(2):Math.abs(d).toFixed(1));
+
+/* ---------- lookups ---------- */
+const day=id=>S.days.find(d=>d.id===id);
+const track=id=>S.tracks.find(t=>t.id===id);
+const tyre=id=>S.tyres.find(t=>t.id===id);
+const curDay=()=>day(S.ui.dayId);
+const curSess=()=>S.sessions.find(s=>s.id===S.ui.sessionId);
+const daySessions=did=>S.sessions.filter(s=>s.dayId===did).sort((a,b)=>a.createdAt<b.createdAt?-1:1);
+const tyreName=id=>{const t=tyre(id);return t?[t.brand,t.model,t.compound].filter(Boolean).join(' '):'–'};
+const adj=id=>S.bike.adjusters.find(a=>a.id===id);
+
+/* ---------- data binding ---------- */
+function resolve(path){
+  const parts=path.split('.');let o=S;
+  for(let i=0;i<parts.length-1;i++){const p=parts[i];o=Array.isArray(o)?o.find(x=>x.id===p):o[p];if(o==null)return null}
+  return {o,k:parts[parts.length-1]};
+}
+function onField(el){
+  const r=resolve(el.dataset.b); if(!r)return;
+  const t=el.dataset.t||'txt'; let v=el.value;
+  if(t==='n'||t==='p'){v=parseNum(v); if(t==='p'&&v!=null)v=Math.round(fromUnit(v)*1000)/1000}
+  else if(t==='sel'){v=v||null}
+  r.o[r.k]=v; touch(); refreshLive();
+}
+document.addEventListener('input',e=>{const el=e.target.closest('[data-b]'); if(!el)return; if(el.type==='range'){const l=$('[data-efflabel]'); if(l)l.textContent=el.value+'%'} onField(el)});
+document.addEventListener('change',e=>{const el=e.target.closest('[data-b]'); if(el&&(el.tagName==='SELECT')){onField(el); if(el.dataset.re)render()}});
+
+const F=(label,path,val,opt={})=>`<label class="f"><span>${label}</span><input id="${esc(path)}" data-b="${esc(path)}" data-t="${opt.t||'txt'}" ${opt.inputmode?`inputmode="${opt.inputmode}"`:''} ${opt.type?`type="${opt.type}"`:''} value="${esc(val)}" ${opt.ph?`placeholder="${esc(opt.ph)}"`:''} autocomplete="off"></label>`;
+const PF=(label,path,psi,ph)=>F(label+' ('+uLabel()+')',path,fmtPIn(psi),{t:'p',inputmode:'decimal',ph:ph||''});
+const NF=(label,path,val,ph)=>F(label,path,val==null?'':val,{t:'n',inputmode:'decimal',ph:ph||''});
+
+/* ---------- weather / position ---------- */
+function getPos(){return new Promise((res,rej)=>{if(!navigator.geolocation)return rej(new Error('no geolocation'));navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy}),rej,{enableHighAccuracy:false,timeout:6000,maximumAge:300000})})}
+async function fetchWx(lat,lon){
+  const c=new AbortController(); const to=setTimeout(()=>c.abort(),8000);
+  try{
+    const u='https://api.open-meteo.com/v1/forecast?latitude='+lat.toFixed(4)+'&longitude='+lon.toFixed(4)+'&current=temperature_2m,relative_humidity_2m,surface_pressure,wind_speed_10m,precipitation,cloud_cover&wind_speed_unit=kmh';
+    const r=await fetch(u,{signal:c.signal}); if(!r.ok)throw new Error('HTTP '+r.status);
+    const j=await r.json(); if(!j.current)throw new Error('no data'); return j.current;
+  } finally {clearTimeout(to)}
+}
+async function stampWx(s){
+  const st=$('#wxstatus'); const say=t=>{if(st)st.textContent=t};
+  say('Getting position…');
+  let pos=null; try{pos=await getPos()}catch(e){}
+  const tr=track(curDay()&&curDay().trackId);
+  const lat=pos?pos.lat:(tr&&tr.lat!=null?tr.lat:null), lon=pos?pos.lon:(tr&&tr.lon!=null?tr.lon:null);
+  if(pos){s.pos={lat:pos.lat,lon:pos.lon,acc:pos.acc,at:nowIso()}}
+  if(lat==null){say('No position available. Enter conditions by hand.');touch();render();return}
+  say('Fetching weather…');
+  try{
+    const c=await fetchWx(lat,lon);
+    s.airT=c.temperature_2m; s.rh=c.relative_humidity_2m; s.hpa=c.surface_pressure; s.wind=c.wind_speed_10m; s.precip=c.precipitation; s.cloud=c.cloud_cover;
+    s.wxAt=nowIso(); s.wxSrc='Open-Meteo (modelled, nearest grid point)';
+    const d=curDay(); d.wxLog=d.wxLog||[]; d.wxLog.push({at:s.wxAt,sid:s.id,airT:s.airT,rh:s.rh,hpa:s.hpa,wind:s.wind,precip:s.precip,cloud:s.cloud,lat,lon});
+    touch(); render();
+  }catch(e){
+    s.wxAt=nowIso(); s.wxSrc='position stamped, weather not fetched (offline or blocked)'; touch(); render();
+  }
+}
+
+/* ---------- advice (pure arithmetic on your own entries; no tyre-physics model) ---------- */
+function comparable(s,e){
+  const W=S.settings, d=day(s.dayId);
+  return S.sessions.filter(x=>{
+    if(x.id===s.id)return false;
+    if(x['pStart'+e]==null||x['pIn'+e]==null)return false;
+    if(s['tyre'+e]&&x['tyre'+e]&&s['tyre'+e]!==x['tyre'+e])return false;
+    const xd=day(x.dayId); if(!d||!xd||d.trackId!==xd.trackId)return false;
+    if(s.airT==null||x.airT==null||Math.abs(s.airT-x.airT)>W.tempWin)return false;
+    const wa=s['warm'+e],wb=x['warm'+e]; if(wa!=null&&wb!=null&&Math.abs(wa-wb)>W.warmWin)return false;
+    if(s.effort!=null&&x.effort!=null&&Math.abs(s.effort-x.effort)>W.effortWin)return false;
+    return true;
+  });
+}
+function adviceEnd(s,e){
+  const W=S.settings, ps=s['pStart'+e], pi=s['pIn'+e], T=s['target'+e];
+  const o={e,name:e==='F'?'Front':'Rear',ps,pi,T};
+  if(ps==null||pi==null)return o;
+  o.d=pi-ps; o.steady=Math.abs(o.d)<=W.tolPsi;
+  if(T!=null){o.err=pi-T; o.s1=ps+(T-pi); o.keepIn=T+o.d}
+  const comp=comparable(s,e); const ds=comp.map(x=>x['pIn'+e]-x['pStart'+e]).concat([o.d]);
+  o.n=ds.length;
+  if(o.n>=W.minN){const sum=ds.reduce((a,b)=>a+b,0); o.mean=sum/o.n; o.min=Math.min(...ds); o.max=Math.max(...ds); o.wide=(o.max-o.min)>2*W.tolPsi; if(T!=null)o.s2=T-o.mean}
+  return o;
+}
+function adviceHtml(s){
+  const W=S.settings; let out='';
+  for(const e of ['F','R']){
+    const o=adviceEnd(s,e);
+    out+=`<div class="adv"><b>${o.name}</b> `;
+    if(o.d==null){out+=`<span class="muted">Enter pressure out and pressure in to see the change.</span></div>`;continue}
+    out+=`out <span class="num">${fmtP(o.ps)}</span> → in <span class="num">${fmtP(o.pi)}</span> ${uLabel()}, change <b>${fmtD(o.d)}</b> <span class="tag ${o.steady?'good':'warn'}">${o.steady?'steady':'moved'} (±${fmtP(W.tolPsi).replace('–','')} tolerance)</span><br>`;
+    if(o.T==null){out+=`<span class="muted">Set a target hot pressure to get start-pressure options.</span></div>`;continue}
+    out+=`Off track vs target ${fmtP(o.T)}: <b>${fmtD(o.err)}</b>.<br>`;
+    out+=`<b>Option A</b> (land on target coming in): start <b class="num">${fmtP(o.s1)}</b> ${uLabel()} ${useBtn(e,o.s1)}<br>`;
+    out+=`<b>Option B</b> (start on target): start <span class="num">${fmtP(o.T)}</span> ${useBtn(e,o.T)}, expect to come in near <span class="num">${fmtP(o.keepIn)}</span>.<br>`;
+    out+=`<span class="muted small">Both assume the same rise as this session (${fmtD(o.d)}). Warmer temperature, effort and conditions are not modelled.</span><br>`;
+    if(o.mean!=null){
+      out+=`Comparable sessions (same track and tyre, air within ±${W.tempWin} °C, warmer within ±${W.warmWin} °C, effort within ±${W.effortWin}): n=${o.n}, typical change <b>${fmtD(o.mean)}</b> (${fmtD(o.min)} to ${fmtD(o.max)}). Using the typical rise, start <b class="num">${fmtP(o.s2)}</b> ${useBtn(e,o.s2)} ${o.wide?'<span class="tag warn">wide spread, low confidence</span>':''}`;
+    } else {
+      out+=`<span class="tag warn">Insufficient data</span> <span class="muted small">${o.n} usable session${o.n===1?'':'s'} (this one included); ${W.minN} comparable sessions needed before a typical rise is shown.</span>`;
+    }
+    out+=`</div>`;
+  }
+  if((s.warmOnMin!=null&&s.warmOnMin>75)){
+    const r=S.rules.find(r=>r.id==='r1'); if(r)out+=`<div class="banner">Warmers on ${s.warmOnMin} min. ${esc(r.text)} <span class="small">(${esc(r.source)})</span></div>`;
+  }
+  return out;
+}
+const useBtn=(e,psi)=>`<button class="sm" data-a="use" data-e="${e}" data-v="${psi.toFixed(3)}">Use</button>`;
+
+/* ---------- sessions ---------- */
+function newDay(trackId,date){
+  const d={id:uid(),trackId,date:date||todayStr(),wxLog:[]}; S.days.push(d); S.ui.dayId=d.id; S.ui.sessionId=null; return d;
+}
+function newSession(){
+  const d=curDay(); if(!d)return;
+  const list=daySessions(d.id); const prev=list[list.length-1];
+  const lastAny=S.sessions.slice().sort((a,b)=>a.createdAt<b.createdAt?-1:1).pop();
+  const src=prev||lastAny;
+  const s={id:uid(),dayId:d.id,createdAt:nowIso(),status:'pre',
+    tyreF:src?src.tyreF:(S.tyres[0]&&S.tyres[0].id)||null, tyreR:src?src.tyreR:(S.tyres[0]&&S.tyres[0].id)||null,
+    warmF:prev?prev.warmF:null,warmR:prev?prev.warmR:null,warmOnMin:null,
+    targetF:prev?prev.targetF:null,targetR:prev?prev.targetR:null,
+    pStartF:null,pStartR:null,pInF:null,pInR:null,pInMin:null,
+    airT:null,trackT:null,surface:null,
+    setup:Object.assign({},src?src.setup:S.bike.baseline),setupFrom:src?src.id:null,
+    effort:null,intent:[],feelF:[],feelR:[],laps:null,best:'',notes:''};
+  S.sessions.push(s); S.ui.sessionId=s.id; touch(); return s;
+}
+const sessIndex=s=>daySessions(s.dayId).findIndex(x=>x.id===s.id)+1;
+const prevSession=s=>{const l=daySessions(s.dayId);const i=l.findIndex(x=>x.id===s.id);return i>0?l[i-1]:(s.setupFrom?S.sessions.find(x=>x.id===s.setupFrom):null)};
+
+/* ---------- rendering ---------- */
+function banners(){
+  let h='';
+  if(memOnly)h+=`<div class="banner bad">Storage is blocked in this browser, so nothing is being saved. Entries will be lost when the page closes.</div>`;
+  const ch=S.meta.lastChange, ex=S.meta.lastExport;
+  if(S.sessions.length&&ch&&(!ex||ex<ch)){
+    h+=`<div class="banner">${ex?'Changes since last backup ('+new Date(ex).toLocaleDateString()+').':'No backup yet.'} Use the Data tab to export a copy.</div>`;
+  }
+  return h;
+}
+function nav(){
+  const t=S.ui.tab||'session';
+  const b=(k,l)=>`<button data-a="tab" data-v="${k}" class="${t===k?'on':''}">${l}</button>`;
+  return `<nav>${b('session','Session')}${b('history','History')}${b('library','Library')}${b('data','Data')}</nav>`;
+}
+function chips(field,s){
+  const all=[...DEFAULT_TAGS[field],...S.tags[field].filter(x=>!DEFAULT_TAGS[field].includes(x))];
+  return `<div class="chips">${all.map(x=>`<button class="chip ${s[field].includes(x)?'on':''}" data-a="tag" data-f="${field}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+  <div class="row" style="margin-top:6px"><input id="new-${field}" placeholder="Add your own tag" style="flex:1 1 140px"><button class="sm" data-a="addtag" data-f="${field}">Add</button></div>`;
+}
+function tyreOpts(sel,end){
+  const list=S.tyres.filter(t=>t.pos==='both'||t.pos===end);
+  return `<option value="">–</option>`+list.map(t=>`<option value="${t.id}" ${t.id===sel?'selected':''}>${esc(tyreName(t.id))}${t.size?' '+esc(t.size):''}</option>`).join('');
+}
+function renderSession(){
+  let h='';
+  const d=curDay();
+  if(!d){
+    const tr=S.tracks;
+    h+=`<div class="card"><h2>Start a track day</h2>
+      <label class="f"><span>Track</span><select id="nd-track">${tr.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}<option value="__new">+ New track</option></select></label>
+      <div id="nd-new" ${tr.length?'hidden':''} style="margin-top:10px">
+        <label class="f"><span>New track name</span><input id="nd-name" autocomplete="off"></label>
+        <div class="row" style="margin-top:8px"><button class="sm" data-a="ndgps">Use my location for this track</button><span id="nd-gps" class="muted small"></span></div>
+      </div>
+      <label class="f" style="margin-top:10px"><span>Date</span><input id="nd-date" type="date" value="${todayStr()}"></label>
+      <div style="margin-top:12px"><button class="pri" data-a="createday">Start day</button></div></div>`;
+    return h;
+  }
+  const tr=track(d.trackId); const list=daySessions(d.id); let s=curSess();
+  if(!s||s.dayId!==d.id){s=list[list.length-1]||null; S.ui.sessionId=s?s.id:null}
+  h+=`<div class="card"><div class="row sp"><div><h1>${esc(tr?tr.name:'Track')}</h1><div class="muted small">${dLabel(d.date)}</div></div><button class="sm" data-a="changeday">Change day</button></div>
+    <div class="sess" style="margin-top:10px">${list.map((x,i)=>`<button class="chip ${s&&x.id===s.id?'on':''}" data-a="sel" data-v="${x.id}">S${i+1}</button>`).join('')}<button class="chip pri" data-a="newsession">+ New session</button></div></div>`;
+  if(!s){h+=`<div class="card"><p>No sessions yet today. Tap <b>+ New session</b>.</p></div>`;return h;}
+  const k=p=>`sessions.${s.id}.${p}`;
+  const i=sessIndex(s);
+  h+=`<div class="card"><h2>Session ${i} · before going out</h2>
+    <div class="g2">
+      <label class="f"><span>Front tyre</span><select data-b="${k('tyreF')}" data-t="sel">${tyreOpts(s.tyreF,'F')}</select></label>
+      <label class="f"><span>Rear tyre</span><select data-b="${k('tyreR')}" data-t="sel">${tyreOpts(s.tyreR,'R')}</select></label>
+      ${NF('Front warmer set (°C)',k('warmF'),s.warmF)}
+      ${NF('Rear warmer set (°C)',k('warmR'),s.warmR)}
+    </div>
+    <div style="margin-top:10px">${NF('Minutes on warmers before going out',k('warmOnMin'),s.warmOnMin)}</div>
+    <h3>Hot pressure going out</h3>
+    <div class="g2">${PF('Front out',k('pStartF'),s.pStartF)}${PF('Rear out',k('pStartR'),s.pStartR)}
+    ${PF('Front target',k('targetF'),s.targetF)}${PF('Rear target',k('targetR'),s.targetR)}</div>
+    <div id="lastin" class="muted small" style="margin-top:8px"></div>
+  </div>`;
+  h+=`<div class="card"><div class="row"><button class="pri" data-a="out" style="flex:1">Going out${s.outAt?' ('+hm(s.outAt)+')':''}</button><button class="pri" data-a="back" style="flex:1">Back in${s.inAt?' ('+hm(s.inAt)+')':''}</button></div>
+    <div class="muted small" style="margin-top:6px">Going out also stamps position and weather when there is signal.</div></div>`;
+  h+=`<div class="card"><h2>Off track</h2>
+    <div class="g3">${PF('Front in (hot)',k('pInF'),s.pInF)}${PF('Rear in (hot)',k('pInR'),s.pInR)}${NF('Minutes after pit-in',k('pInMin'),s.pInMin)}</div>
+    <p class="muted small">Measure as soon as you are in; the gap is recorded so readings stay comparable.</p>
+    <h3>Perceived effort <span class="num" data-efflabel>${s.effort==null?'not set':s.effort+'%'}</span></h3>
+    <input type="range" min="0" max="100" step="5" value="${s.effort==null?70:s.effort}" data-b="${k('effort')}" data-t="n" aria-label="Perceived effort percent">
+    <div class="muted small">${s.effort==null?'Move the slider to record effort.':''}</div>
+    <h3>What I was working on</h3>${chips('intent',s)}
+    <h3>Front felt</h3>${chips('feelF',s)}
+    <h3>Rear felt</h3>${chips('feelR',s)}
+    <div class="g3" style="margin-top:12px">${NF('Laps',k('laps'),s.laps)}${F('Best lap',k('best'),s.best,{ph:'1:45.2'})}</div>
+    <label class="f" style="margin-top:10px"><span>Notes, what you will change</span><textarea data-b="${k('notes')}" data-t="txt">${esc(s.notes)}</textarea></label>
+  </div>`;
+  h+=`<div class="card"><h2>Advice from your own data</h2><div id="advice"></div></div>`;
+  h+=`<div class="card"><div class="row sp"><h2 style="margin:0">Conditions</h2><button class="sm" data-a="stamp">Stamp now</button></div>
+    <div id="wxstatus" class="muted small" style="margin:6px 0">${s.wxAt?'Stamped '+hm(s.wxAt)+' · '+esc(s.wxSrc||'entered by hand'):'Not stamped yet.'}${s.pos?' · position '+s.pos.lat.toFixed(4)+', '+s.pos.lon.toFixed(4):''}</div>
+    <div class="g3">${NF('Air (°C)',k('airT'),s.airT)}${NF('Track (°C)',k('trackT'),s.trackT)}${NF('Humidity (%)',k('rh'),s.rh)}${NF('Wind (km/h)',k('wind'),s.wind)}${NF('Pressure (hPa)',k('hpa'),s.hpa)}
+    <label class="f"><span>Surface</span><select data-b="${k('surface')}" data-t="sel"><option value="">–</option>${['dry','damp','wet'].map(x=>`<option ${s.surface===x?'selected':''}>${x}</option>`).join('')}</select></label></div></div>`;
+  const grp=(end,title)=>`<h3>${title}</h3>`+S.bike.adjusters.filter(a=>a.end===end).map(a=>`<div class="setrow"><div class="lab">${esc(a.label)}<small>${esc(a.ref||'')}</small><small data-chg="${a.id}"></small></div>
+      <input id="${k('setup.'+a.id)}" data-b="${k('setup.'+a.id)}" data-t="n" inputmode="decimal" value="${s.setup[a.id]==null?'':esc(s.setup[a.id])}" placeholder="${esc(a.unit)}" aria-label="${esc(a.label)} (${esc(a.unit)})"></div>`).join('');
+  h+=`<div class="card"><details><summary>Suspension setup <span id="chgsum" class="tag"></span></summary>
+    <p class="muted small">Copied from ${s.setupFrom?'the previous session':'your baseline'}. Edit only what you changed.</p>
+    ${grp('F','Front (both legs the same)')}${grp('R','Rear')}</details></div>`;
+  h+=`<div class="card"><h2>Day so far</h2><div class="scroller" id="daylog"></div>
+    <div class="row" style="margin-top:12px"><button class="dng sm" data-a="delsession" data-v="${s.id}">Delete this session</button></div></div>`;
+  return h;
+}
+function dayLogHtml(d){
+  const l=daySessions(d.id);
+  const rows=l.map((x,i)=>{const dF=x.pInF!=null&&x.pStartF!=null?x.pInF-x.pStartF:null,dR=x.pInR!=null&&x.pStartR!=null?x.pInR-x.pStartR:null;
+    return `<tr><td>S${i+1} ${hm(x.outAt)}</td><td>${x.airT==null?'–':x.airT}</td><td>${x.warmF==null?'–':x.warmF}/${x.warmR==null?'–':x.warmR}</td><td>${fmtP(x.pStartF)}/${fmtP(x.pStartR)}</td><td>${fmtP(x.pInF)}/${fmtP(x.pInR)}</td><td>${fmtD(dF)}/${fmtD(dR)}</td><td>${x.effort==null?'–':x.effort}</td></tr>`}).join('');
+  return `<table class="num"><thead><tr><th>Session</th><th>Air °C</th><th>Warm F/R</th><th>Out F/R</th><th>In F/R</th><th>Δ F/R</th><th>Eff %</th></tr></thead><tbody>${rows}</tbody></table><div class="muted small" style="margin-top:6px">Pressures in ${uLabel()}.</div>`;
+}
+function refreshLive(){
+  const s=curSess(), d=curDay(); if(S.ui.tab!=='session'||!s||!d)return;
+  const a=$('#advice'); if(a)a.innerHTML=adviceHtml(s);
+  const dl=$('#daylog'); if(dl)dl.innerHTML=dayLogHtml(d);
+  const p=prevSession(s); let n=0;
+  $$('[data-chg]').forEach(el=>{const id=el.dataset.chg; const cur=s.setup[id]; const was=p?p.setup[id]:S.bike.baseline[id];
+    const ch=(cur??null)!==(was??null); if(ch&&p)n++; el.textContent=ch&&p?('changed from '+(was==null?'blank':was)):''; el.style.color=ch&&p?'var(--warn)':''});
+  const cs=$('#chgsum'); if(cs){cs.textContent=n?n+' changed':'no changes';cs.className='tag'+(n?' warn':'')}
+  const li=$('#lastin'); if(li){const parts=[]; if(p&&(p.pInF!=null||p.pInR!=null))parts.push(`Last in: front ${fmtP(p.pInF)}, rear ${fmtP(p.pInR)} ${uLabel()}`); li.textContent=parts.join(' · ')}
+}
+function renderHistory(){
+  if(!S.tracks.length)return `<div class="card"><h2>History</h2><p class="muted">No tracks yet. Start a day on the Session tab.</p></div>`;
+  const tid=S.ui.histTrack||(curDay()&&curDay().trackId)||S.tracks[0].id;
+  const rows=S.sessions.filter(x=>{const d=day(x.dayId);return d&&d.trackId===tid});
+  const air=S.ui.histAir;
+  const ranked=rows.slice().sort((a,b)=>{const da=(air!=null&&a.airT!=null)?Math.abs(a.airT-air):1e9, db=(air!=null&&b.airT!=null)?Math.abs(b.airT-air):1e9;return da-db||(a.createdAt<b.createdAt?1:-1)});
+  const tr=track(tid);
+  let h=`<div class="card"><h2>Starting point for a track</h2>
+    <div class="g2"><label class="f"><span>Track</span><select data-b="ui.histTrack" data-t="sel" data-re="1">${S.tracks.map(t=>`<option value="${t.id}" ${t.id===tid?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
+    ${NF('Expected air (°C)','ui.histAir',air==null?'':air)}</div>
+    <p class="muted small" style="margin-top:8px">Sessions at ${esc(tr?tr.name:'this track')} ranked by how close their air temperature was. This lists what you ran and what happened; it is a reference, not a prediction.</p>`;
+  if(!rows.length)h+=`<p class="muted">No sessions at this track yet.</p>`;
+  else{
+    const top=ranked.slice(0,5).map(x=>{const d=day(x.dayId);return `<tr><td>${esc(d?d.date:'')} S${daySessions(x.dayId).findIndex(y=>y.id===x.id)+1}</td><td>${x.airT==null?'–':x.airT}</td><td>${x.trackT==null?'–':x.trackT}</td><td>${x.warmF==null?'–':x.warmF}/${x.warmR==null?'–':x.warmR}</td><td>${fmtP(x.pStartF)}/${fmtP(x.pStartR)}</td><td>${fmtP(x.pInF)}/${fmtP(x.pInR)}</td><td>${x.effort==null?'–':x.effort}</td><td>${x.intent.map(esc).join(', ')||'–'}</td></tr>`}).join('');
+    h+=`<div class="scroller"><table class="num"><thead><tr><th>Session</th><th>Air</th><th>Track</th><th>Warm F/R</th><th>Out F/R</th><th>In F/R</th><th>Eff</th><th>Working on</th></tr></thead><tbody>${top}</tbody></table></div><div class="muted small">Top ${Math.min(5,rows.length)} of ${rows.length}. Pressures in ${uLabel()}.</div>`;
+  }
+  h+=`</div>`;
+  h+=`<div class="card"><h2>Reference notes</h2>${S.rules.map(r=>`<p>${esc(r.text)}<br><span class="muted small">${esc(r.source)}${r.url?` · <a href="${esc(r.url)}" target="_blank" rel="noopener">source</a>`:''}</span></p>`).join('')}</div>`;
+  return h;
+}
+function renderLibrary(){
+  const b=S.bike, n=b.notes; let h='';
+  h+=`<div class="card"><h2>Bike</h2>${F('Name','bike.name',b.name)}
+    <div class="g2" style="margin-top:10px">${F('Rider weight','bike.notes.riderWeight',n.riderWeight)}${F('Warmers','bike.notes.warmers',n.warmers)}</div>
+    <div style="margin-top:10px">${F('Fork spring','bike.notes.forkSpring',n.forkSpring)}</div>
+    <div style="margin-top:10px">${F('Fork internals','bike.notes.forkInternals',n.forkInternals)}</div>
+    <div style="margin-top:10px">${F('Shock spring','bike.notes.shockSpring',n.shockSpring,{ph:'rate, as fitted'})}</div></div>`;
+  h+=`<div class="card"><h2>Baseline setup</h2><p class="muted small">New days start from the last session; this is used when there is none. Unit shown is how you count each adjuster.</p>`;
+  h+=b.adjusters.map(a=>`<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row sp"><b>${esc(a.label)}</b><span class="tag">${a.end==='F'?'front':'rear'}</span></div>
+    <div class="g3" style="margin-top:6px">${NF('Baseline','bike.baseline.'+a.id,b.baseline[a.id])}
+    <label class="f"><span>Unit</span><select data-b="bike.adjusters.${a.id}.unit" data-t="txt">${['clicks','turns','mm','other'].map(u=>`<option ${a.unit===u?'selected':''}>${u}</option>`).join('')}</select></label>
+    ${NF('Max (optional)','bike.adjusters.'+a.id+'.max',a.max)}</div>
+    ${F('Counted from','bike.adjusters.'+a.id+'.ref',a.ref)}</div>`).join('');
+  h+=`<details><summary>Reference values from the manuals</summary>
+    <p class="small"><b>Ducati MY22 owner's manual, fork (stock internals; yours has Race Tech parts, so treat as a reference only):</b> standard rebound 5.5 turns out from closed, compression 7 turns out from closed, preload 7 turns from fully open. Racing use: rebound 2.5, compression 1, preload 6. Both legs the same. Fork wheel travel 120 mm; rear suspension travel 65 mm.</p>
+    <p class="small"><b>K-Tech DDS Pro (255-020-070-010) manual:</b> compression 32 clicks, rebound 32 clicks, bypass 16 clicks, all counted from fully closed (clockwise). Preload 1 turn = 2 mm; length 1 turn = 1 mm; lock nuts 40 Nm. The sheet's settings table is misprinted: it lists 316 (±6 mm) length, 65 mm stroke, 80 N/m spring, 16 (±mm) preload and "12 clicks out" for only two of the three valves. None of those are loaded as your settings.</p>
+    <p class="small"><b>Ducati manual, on-track pressures (OEM Pirelli Diablo Rosso Corsa II, rider only):</b> front 2.3 bar (33.36 psi), rear 2.1 bar (30.45 psi); the manual says to set pressure when tyres are cold.</p></details></div>`;
+  h+=`<div class="card"><h2>Tyres</h2>`;
+  h+=S.tyres.map(t=>`<div style="border-top:1px solid var(--line);padding:10px 0">
+    <div class="g2">${F('Brand','tyres.'+t.id+'.brand',t.brand)}${F('Model','tyres.'+t.id+'.model',t.model)}${F('Compound','tyres.'+t.id+'.compound',t.compound)}${F('Size','tyres.'+t.id+'.size',t.size,{ph:'e.g. 200/55 ZR17'})}
+    <label class="f"><span>Fits</span><select data-b="tyres.${t.id}.pos" data-t="txt"><option value="both" ${t.pos==='both'?'selected':''}>front and rear</option><option value="F" ${t.pos==='F'?'selected':''}>front</option><option value="R" ${t.pos==='R'?'selected':''}>rear</option></select></label></div>
+    <div style="margin-top:8px">${F('Maker pressure or warmer guidance','tyres.'+t.id+'.tgtHot',t.tgtHot,{ph:'as published'})}</div>
+    <div style="margin-top:8px">${F('Source of that guidance','tyres.'+t.id+'.source',t.source,{ph:'link or document'})}</div>
+    <div style="margin-top:8px">${F('Note','tyres.'+t.id+'.note',t.note)}</div>
+    <div style="margin-top:8px"><button class="dng sm" data-a="deltyre" data-v="${t.id}">Delete tyre</button></div></div>`).join('');
+  h+=`<button data-a="addtyre">+ Add tyre</button></div>`;
+  h+=`<div class="card"><h2>Tracks</h2>`+(S.tracks.length?S.tracks.map(t=>`<div style="border-top:1px solid var(--line);padding:10px 0"><div class="g3">${F('Name','tracks.'+t.id+'.name',t.name)}${NF('Latitude','tracks.'+t.id+'.lat',t.lat)}${NF('Longitude','tracks.'+t.id+'.lon',t.lon)}</div>
+    <div class="row" style="margin-top:8px"><button class="sm" data-a="trackgps" data-v="${t.id}">Set from my location</button><button class="dng sm" data-a="deltrack" data-v="${t.id}">Delete</button></div></div>`).join(''):'<p class="muted">Tracks are added when you start a day.</p>')+`</div>`;
+  h+=`<div class="card"><h2>Your own rules and notes</h2><div class="g2"><label class="f"><span>Note</span><input id="nr-text"></label><label class="f"><span>Source</span><input id="nr-src" placeholder="where this came from"></label></div>
+    <div style="margin:8px 0"><button class="sm" data-a="addrule">Add</button></div>
+    ${S.rules.map(r=>`<div style="border-top:1px solid var(--line);padding:8px 0"><div>${esc(r.text)}</div><div class="muted small">${esc(r.source)}</div>${r.id.length>2?`<button class="dng sm" data-a="delrule" data-v="${r.id}" style="margin-top:6px">Remove</button>`:''}</div>`).join('')}</div>`;
+  return h;
+}
+function renderData(){
+  const W=S.settings; let persisted='unknown';
+  const h=`<div class="card"><h2>Units and thresholds</h2>
+    <label class="f"><span>Pressure unit</span><select data-b="settings.pUnit" data-t="txt" data-re="1"><option value="psi" ${W.pUnit==='psi'?'selected':''}>psi</option><option value="bar" ${W.pUnit==='bar'?'selected':''}>bar</option></select></label>
+    <p class="muted small" style="margin-top:10px">These starting values are placeholders for you to set. They control what counts as steady and as a comparable session.</p>
+    <div class="g2">${NF('Steady tolerance (psi)','settings.tolPsi',W.tolPsi)}${NF('Comparable: air within (°C)','settings.tempWin',W.tempWin)}${NF('Comparable: warmer within (°C)','settings.warmWin',W.warmWin)}${NF('Comparable: effort within (%)','settings.effortWin',W.effortWin)}${NF('Sessions needed for typical rise','settings.minN',W.minN)}</div></div>`;
+  const ex=S.meta.lastExport;
+  return h+`<div class="card"><h2>Backup</h2>
+    <p>${S.sessions.length} session${S.sessions.length===1?'':'s'} saved on this device. ${ex?'Last export '+new Date(ex).toLocaleString():'Never exported.'}</p>
+    <div class="row"><button class="pri" data-a="exportjson">Export all (JSON)</button><button data-a="exportcsv">Sessions (CSV)</button><button data-a="copyjson">Copy JSON</button></div>
+    <div id="expmsg" class="muted small" style="margin-top:8px"></div>
+    <label class="f" style="margin-top:12px"><span>Restore from a JSON export (replaces everything on this device)</span><input type="file" id="imp" accept="application/json,.json"></label>
+    <p class="muted small" style="margin-top:10px">Data lives in this browser's storage on this phone. Export after each track day. For analysis, send the JSON or CSV to Claude in chat.</p></div>
+  <div class="card"><h2>Install on iPhone</h2><p class="small">Open the page in Safari, tap Share, then Add to Home Screen. Open it once with signal so it saves itself for offline use.</p>
+    <p class="small muted">Weather data from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).</p>
+    <div class="row"><button class="dng sm" data-a="erase">Erase all data on this device</button></div></div>`;
+}
+function render(){
+  const tab=S.ui.tab||'session';
+  const body=tab==='session'?renderSession():tab==='history'?renderHistory():tab==='library'?renderLibrary():renderData();
+  const y=scrollY;
+  $('#app').innerHTML=banners()+body+nav();
+  const nt=$('#nd-track'); if(nt)nt.addEventListener('change',()=>{$('#nd-new').hidden=nt.value!=='__new'});
+  const imp=$('#imp'); if(imp)imp.addEventListener('change',doImport);
+  refreshLive();
+  if(tab===S.ui._lastTab)scrollTo(0,y); else scrollTo(0,0);
+  S.ui._lastTab=tab;
+}
+
+/* ---------- actions ---------- */
+let armed=null;
+function arm(btn,fn,label){
+  if(armed&&armed.btn===btn){clearTimeout(armed.t);armed=null;fn();return}
+  if(armed){clearTimeout(armed.t);armed.btn.textContent=armed.orig}
+  const orig=btn.textContent; btn.textContent=label||'Tap again to confirm';
+  armed={btn,orig,t:setTimeout(()=>{btn.textContent=orig;armed=null},3500)};
+}
+const download=(name,mime,text)=>{
+  const msg=$('#expmsg');
+  try{
+    const file=new File([text],name,{type:mime});
+    if(navigator.canShare&&navigator.canShare({files:[file]})&&navigator.share){return navigator.share({files:[file],title:name}).then(()=>{if(msg)msg.textContent='Shared '+name}).catch(()=>fallback())}
+  }catch(e){}
+  fallback();
+  function fallback(){
+    try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;document.body.appendChild(a);a.click();a.remove();if(msg)msg.textContent='Download started: '+name+'. If nothing saved, use Copy JSON.'}catch(e){if(msg)msg.textContent='Could not start a download. Use Copy JSON.'}
+  }
+};
+function csv(){
+  const cols=['date','track','session','out','in','airC','trackC','surface','humidity','windKmh','hPa','tyreF','tyreR','warmF','warmR','warmOnMin','targetF_psi','targetR_psi','outF_psi','outR_psi','inF_psi','inR_psi','inMinAfterPit','effort','intent','feelF','feelR','laps','best','notes',...S.bike.adjusters.map(a=>'setup_'+a.id)];
+  const q=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=S.sessions.slice().sort((a,b)=>a.createdAt<b.createdAt?-1:1).map(s=>{const d=day(s.dayId),t=d&&track(d.trackId);
+    return [d&&d.date,t&&t.name,sessIndex(s),s.outAt,s.inAt,s.airT,s.trackT,s.surface,s.rh,s.wind,s.hpa,tyreName(s.tyreF),tyreName(s.tyreR),s.warmF,s.warmR,s.warmOnMin,s.targetF,s.targetR,s.pStartF,s.pStartR,s.pInF,s.pInR,s.pInMin,s.effort,s.intent.join('; '),s.feelF.join('; '),s.feelR.join('; '),s.laps,s.best,s.notes,...S.bike.adjusters.map(a=>s.setup[a.id])].map(q).join(',')});
+  return [cols.join(','),...rows].join('\n');
+}
+function doImport(e){
+  const f=e.target.files[0]; if(!f)return; const r=new FileReader();
+  r.onload=()=>{try{const j=JSON.parse(r.result); if(!j||j.v!==1||!Array.isArray(j.sessions)||!j.bike||!Array.isArray(j.tracks))throw new Error('bad'); S=j; S.ui=S.ui||{}; S.tags=S.tags||{intent:[],feelF:[],feelR:[]}; S.meta=S.meta||{}; touch(); save(true); render(); const m=$('#expmsg'); if(m)m.textContent='Restored '+S.sessions.length+' sessions.'}catch(err){const m=$('#expmsg'); if(m)m.textContent='That file is not a Track Day Log export. Nothing was changed.'}};
+  r.readAsText(f);
+}
+document.addEventListener('click',async e=>{
+  const el=e.target.closest('[data-a]'); if(!el)return; const a=el.dataset.a, v=el.dataset.v, s=curSess();
+  switch(a){
+    case 'tab': S.ui.tab=v; touch(); render(); break;
+    case 'sel': S.ui.sessionId=v; touch(); render(); break;
+    case 'changeday': S.ui.dayId=null; touch(); render(); break;
+    case 'ndgps': {const m=$('#nd-gps'); m.textContent='Locating…'; try{const p=await getPos(); el.dataset.lat=p.lat; el.dataset.lon=p.lon; m.textContent=p.lat.toFixed(4)+', '+p.lon.toFixed(4)}catch(err){m.textContent='Location unavailable. You can add it later in Library.'} break;}
+    case 'createday': {
+      let tid=$('#nd-track').value;
+      if(tid==='__new'||!S.tracks.length){const name=$('#nd-name').value.trim(); if(!name){$('#nd-name').focus();return}
+        const g=$('[data-a="ndgps"]'); const t={id:uid(),name,lat:g&&g.dataset.lat?+g.dataset.lat:null,lon:g&&g.dataset.lon?+g.dataset.lon:null}; S.tracks.push(t); tid=t.id}
+      const existing=S.days.find(d=>d.trackId===tid&&d.date===$('#nd-date').value);
+      if(existing){S.ui.dayId=existing.id;S.ui.sessionId=null}else newDay(tid,$('#nd-date').value);
+      if(!daySessions(S.ui.dayId).length)newSession();
+      touch(); render(); break;}
+    case 'newsession': newSession(); render(); break;
+    case 'out': if(s){s.outAt=nowIso(); s.status='out'; touch(); render(); stampWx(s)} break;
+    case 'back': if(s){s.inAt=nowIso(); s.status='in'; touch(); render()} break;
+    case 'stamp': if(s)stampWx(s); break;
+    case 'use': if(s){s['pStart'+el.dataset.e]=+el.dataset.v; touch(); const t=document.getElementById('sessions.'+s.id+'.pStart'+el.dataset.e); if(t)t.value=fmtPIn(s['pStart'+el.dataset.e]); refreshLive()} break;
+    case 'tag': if(s){const f=el.dataset.f; const i=s[f].indexOf(v); if(i>=0)s[f].splice(i,1); else s[f].push(v); touch(); el.classList.toggle('on')} break;
+    case 'addtag': {const f=el.dataset.f, inp=$('#new-'+f), t=inp.value.trim(); if(t&&s){if(!DEFAULT_TAGS[f].includes(t)&&!S.tags[f].includes(t))S.tags[f].push(t); if(!s[f].includes(t))s[f].push(t); touch(); render()} break;}
+    case 'delsession': arm(el,()=>{S.sessions=S.sessions.filter(x=>x.id!==v); S.ui.sessionId=null; touch(); render()},'Tap again to delete'); break;
+    case 'addtyre': S.tyres.push({id:uid(),brand:'',model:'',compound:'',pos:'both',size:'',tgtHot:'',warmer:'',source:'',note:''}); touch(); render(); break;
+    case 'deltyre': arm(el,()=>{S.tyres=S.tyres.filter(t=>t.id!==v); touch(); render()},'Tap again to delete'); break;
+    case 'deltrack': arm(el,()=>{if(S.days.some(d=>d.trackId===v)){el.textContent='In use by a saved day';return} S.tracks=S.tracks.filter(t=>t.id!==v); touch(); render()},'Tap again to delete'); break;
+    case 'trackgps': {try{const p=await getPos(); const t=track(v); t.lat=p.lat; t.lon=p.lon; touch(); render()}catch(err){el.textContent='Location unavailable'} break;}
+    case 'addrule': {const t=$('#nr-text').value.trim(); if(t){S.rules.push({id:uid(),text:t,source:$('#nr-src').value.trim()||'your own note',url:''}); touch(); render()} break;}
+    case 'delrule': S.rules=S.rules.filter(r=>r.id!==v); touch(); render(); break;
+    case 'exportjson': S.meta.lastExport=nowIso(); save(true); await download('track-day-log-'+todayStr()+'.json','application/json',JSON.stringify(S,null,1)); break;
+    case 'exportcsv': await download('track-day-sessions-'+todayStr()+'.csv','text/csv',csv()); break;
+    case 'copyjson': try{await navigator.clipboard.writeText(JSON.stringify(S));S.meta.lastExport=nowIso();save(true);$('#expmsg').textContent='Copied. Paste it into a note or message to Claude.'}catch(err){$('#expmsg').textContent='Copy was refused by the browser. Use Export instead.'} break;
+    case 'erase': arm(el,()=>{try{localStorage.removeItem(KEY)}catch(err){} S=seed(); render()},'Tap again to erase everything'); break;
+  }
+});
+
+/* ---------- boot ---------- */
+load();
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+try{if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}catch(e){}
+render();
+window.__tdl={get S(){return S},adviceEnd,comparable,render,newSession,newDay};
+})();
+</script>
+
+</body>
+</html>
