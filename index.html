@@ -391,6 +391,7 @@ function renderSession(){
     <div class="g3" style="margin-top:12px">${NF('Laps',k('laps'),s.laps)}${F('Best lap',k('best'),s.best,{ph:'1:45.2'})}</div>
     <label class="f" style="margin-top:10px"><span>Notes, what you will change</span><textarea data-b="${k('notes')}" data-t="txt">${esc(s.notes)}</textarea></label>
   </div>`;
+  h+=logCard(s);
   h+=`<div class="card"><h2>Advice from your own data</h2><div id="advice"></div></div>`;
   h+=`<div class="card"><div class="row sp"><h2 style="margin:0">Conditions</h2><button class="sm" data-a="stamp">Stamp now</button></div>
     <div id="wxstatus" class="muted small" style="margin:6px 0">${s.wxAt?'Stamped '+hm(s.wxAt)+' · '+esc(s.wxSrc||'entered by hand'):'Not stamped yet.'}${s.pos?' · position '+s.pos.lat.toFixed(4)+', '+s.pos.lon.toFixed(4):''}</div>
@@ -408,8 +409,8 @@ function renderSession(){
 function dayLogHtml(d){
   const l=daySessions(d.id);
   const rows=l.map((x,i)=>{const dF=x.pInF!=null&&x.pStartF!=null?x.pInF-x.pStartF:null,dR=x.pInR!=null&&x.pStartR!=null?x.pInR-x.pStartR:null;
-    return `<tr><td>S${i+1} ${hm(x.outAt)}</td><td>${x.airT==null?'–':x.airT}</td><td>${x.warmF==null?'–':x.warmF}/${x.warmR==null?'–':x.warmR}</td><td>${fmtP(x.pStartF)}/${fmtP(x.pStartR)}</td><td>${fmtP(x.pInF)}/${fmtP(x.pInR)}</td><td>${fmtD(dF)}/${fmtD(dR)}</td><td>${x.effort==null?'–':x.effort}</td></tr>`}).join('');
-  return `<table class="num"><thead><tr><th>Session</th><th>Air °C</th><th>Warm F/R</th><th>Out F/R</th><th>In F/R</th><th>Δ F/R</th><th>Eff %</th></tr></thead><tbody>${rows}</tbody></table><div class="muted small" style="margin-top:6px">Pressures in ${uLabel()}.</div>`;
+    return `<tr><td>S${i+1} ${hm(x.outAt)}</td><td>${x.airT==null?'–':x.airT}</td><td>${x.warmF==null?'–':x.warmF}/${x.warmR==null?'–':x.warmR}</td><td>${fmtP(x.pStartF)}/${fmtP(x.pStartR)}</td><td>${fmtP(x.pInF)}/${fmtP(x.pInR)}</td><td>${fmtD(dF)}/${fmtD(dR)}</td><td>${x.effort==null?'–':x.effort}</td><td>${x.log?(x.log.laps?x.log.laps.length+' · '+fmtLap(x.log.best):'attached'):'–'}</td></tr>`}).join('');
+  return `<table class="num"><thead><tr><th>Session</th><th>Air °C</th><th>Warm F/R</th><th>Out F/R</th><th>In F/R</th><th>Δ F/R</th><th>Eff %</th><th>Log</th></tr></thead><tbody>${rows}</tbody></table><div class="muted small" style="margin-top:6px">Pressures in ${uLabel()}.</div>`;
 }
 function refreshLive(){
   const s=curSess(), d=curDay(); if(S.ui.tab!=='session'||!s||!d)return;
@@ -498,10 +499,148 @@ function render(){
   $('#app').innerHTML=banners()+body+nav();
   const nt=$('#nd-track'); if(nt)nt.addEventListener('change',()=>{$('#nd-new').hidden=nt.value!=='__new'});
   const imp=$('#imp'); if(imp)imp.addEventListener('change',doImport);
+  const rb=$('#rb'); if(rb)rb.addEventListener('change',onLogFile);
   refreshLive();
   if(tab===S.ui._lastTab)scrollTo(0,y); else scrollTo(0,0);
   S.ui._lastTab=tab;
 }
+
+/* ---------- ride logs (RaceBox CSV, VBO, GPX) ---------- */
+const fmtLap=s=>{if(s==null)return '–';const m=Math.floor(s/60),r=s-m*60;return m+':'+(r<10?'0':'')+r.toFixed(2)};
+const nrm=h=>String(h).toLowerCase().replace(/[^a-z0-9]/g,'');
+const LOGCOLS={time:['time','utctime','timestamp'],lat:['latitude','lat'],lon:['longitude','lon','lng'],spd:['speed','speedkmh','velocity','velocitykmh'],gx:['gforcex','longacc'],gz:['gforcez','vertacc'],lap:['lap'],lean:['leanangle','lean']};
+const colIdx=names=>{const ix={};for(const k in LOGCOLS){ix[k]=-1;for(const a of LOGCOLS[k]){const j=names.indexOf(a);if(j>=0){ix[k]=j;break}}}return ix};
+const newLog=()=>({t:[],lat:[],lon:[],sp:[],lean:[],gx:[],gz:[],lap:[],notes:[],has:{}});
+const fnum=v=>{const x=parseFloat(v);return Number.isFinite(x)?x:NaN};
+function parseCsvLog(text){
+  const L=text.split(/\r?\n/); let h=0; while(h<L.length&&!L[h].trim())h++;
+  const ix=colIdx((L[h]||'').split(',').map(nrm));
+  if(ix.time<0||ix.lat<0||ix.lon<0)throw new Error('This CSV has no Time, Latitude and Longitude columns in its header line.');
+  const o=newLog();
+  for(let i=h+1;i<L.length;i++){const l=L[i]; if(!l)continue; const f=l.split(','); const t=Date.parse(f[ix.time]); if(!(t>0))continue;
+    o.t.push(t);o.lat.push(fnum(f[ix.lat]));o.lon.push(fnum(f[ix.lon]));
+    o.sp.push(ix.spd<0?NaN:fnum(f[ix.spd]));o.lean.push(ix.lean<0?NaN:fnum(f[ix.lean]));o.gx.push(ix.gx<0?NaN:fnum(f[ix.gx]));o.gz.push(ix.gz<0?NaN:fnum(f[ix.gz]));o.lap.push(ix.lap<0?NaN:fnum(f[ix.lap]))}
+  if(!o.t.length)throw new Error('No rows with a readable ISO time were found.');
+  o.has={spd:ix.spd>=0,lean:ix.lean>=0,gx:ix.gx>=0,gz:ix.gz>=0,lap:ix.lap>=0};
+  if(o.has.spd)o.notes.push('Speed unit is not stated in a CSV; read as km/h, as in your sample file.');
+  return o;
+}
+function parseVboLog(text){
+  const sec={header:[],comments:[],laptiming:[],'column names':[],data:[]}; let cur=null;
+  for(const raw of text.split(/\r?\n/)){const l=raw.trim(); if(!l)continue;
+    if(l[0]==='['&&l[l.length-1]===']'){cur=l.slice(1,-1).toLowerCase();if(!sec[cur])sec[cur]=[];continue}
+    if(cur&&sec[cur])sec[cur].push(l)}
+  const ix=colIdx((sec['column names'][0]||'').split(/\s+/).map(nrm));
+  if(ix.time<0||ix.lat<0||ix.lon<0||!sec.data.length)throw new Error('This VBO has no [column names] with time, lat and lng, or no [data].');
+  const cm=sec.comments.join('\n');
+  const dm=cm.match(/UTC Date Started\s*:\s*(\d{2})\/(\d{2})\/(\d{4})/)||text.match(/File created on\s+(\d{2})\/(\d{2})\/(\d{4})/);
+  if(!dm)throw new Error('No start date found in the VBO, so times cannot be placed.');
+  let base=Date.UTC(+dm[3],+dm[2]-1,+dm[1]); const o=newLog(); let f=1;
+  if(ix.spd>=0){const hd=sec.header[ix.spd]||''; if(/mph/i.test(hd))f=1.609344; else if(!/kmh/i.test(hd)){ix.spd=-1;o.notes.push('Speed unit not stated in the VBO header, so speed was not used.')}}
+  let prev=-1;
+  for(const l of sec.data){const p=l.split(/\s+/); if(p.length<3)continue; const tt=p[ix.time];
+    const sod=(+tt.slice(0,2)*60+ +tt.slice(2,4))*60+parseFloat(tt.slice(4)); if(!Number.isFinite(sod))continue;
+    if(sod<prev-1)base+=86400000; prev=sod;
+    o.t.push(base+sod*1000);o.lat.push(fnum(p[ix.lat])/60);o.lon.push(-fnum(p[ix.lon])/60);
+    o.sp.push(ix.spd<0?NaN:fnum(p[ix.spd])*f);o.lean.push(ix.lean<0?NaN:fnum(p[ix.lean]));o.gx.push(ix.gx<0?NaN:fnum(p[ix.gx]));o.gz.push(ix.gz<0?NaN:fnum(p[ix.gz]));o.lap.push(NaN)}
+  if(!o.t.length)throw new Error('No readable data rows in the VBO.');
+  o.has={spd:ix.spd>=0,lean:ix.lean>=0,gx:ix.gx>=0,gz:ix.gz>=0,lap:false};
+  const vm=cm.match(/Venue\s*:\s*(.+)/); o.venue=vm?vm[1].trim():'';
+  const lt=sec.laptiming.join('\n'); const sf=lt.match(/^Start\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)([^\n]*)/im);
+  if(sf&&/finish/i.test(sf[5]))o.sfLine=[[fnum(sf[1])/60,-fnum(sf[2])/60],[fnum(sf[3])/60,-fnum(sf[4])/60]];
+  else if(sec.laptiming.length)o.notes.push('The VBO has a lap-timing entry that is not a start/finish line, so laps were not computed.');
+  return o;
+}
+function parseGpxLog(text){
+  const o=newLog(); const re=/<trkpt\b([^>]*)>([\s\S]*?)<\/trkpt>/g; let m;
+  while((m=re.exec(text))){const la=m[1].match(/lat="([^"]+)"/),lo=m[1].match(/lon="([^"]+)"/),tm=m[2].match(/<time>([^<]+)<\/time>/); if(!la||!lo||!tm)continue;
+    const t=Date.parse(tm[1]); if(!(t>0))continue;
+    o.t.push(t);o.lat.push(+la[1]);o.lon.push(+lo[1]);o.sp.push(NaN);o.lean.push(NaN);o.gx.push(NaN);o.gz.push(NaN);o.lap.push(NaN)}
+  if(!o.t.length)throw new Error('No track points with a time were found in this GPX.');
+  o.notes.push('GPX holds position and time only: no G, lean or lap data. Speed is derived from position.');
+  return o;
+}
+const llDist=(la1,lo1,la2,lo2)=>{const r=Math.PI/180,dl=(la2-la1)*r,dn=(lo2-lo1)*r,a=Math.sin(dl/2)**2+Math.cos(la1*r)*Math.cos(la2*r)*Math.sin(dn/2)**2;return 12742000*Math.asin(Math.sqrt(a))};
+const r1=v=>v==null?null:Math.round(v*10)/10, r2=v=>v==null?null:Math.round(v*100)/100, r3=v=>v==null?null:Math.round(v*1000)/1000;
+function summariseLog(o,fmt,name,size){
+  const n=o.t.length,t=o.t; const dts=[]; for(let i=1;i<Math.min(n,2000);i++)dts.push(t[i]-t[i-1]); dts.sort((a,b)=>a-b);
+  const med=dts.length?dts[dts.length>>1]:0, hz=med>0?r1(1000/med):null;
+  let sp=o.sp,derived=false;
+  if(!o.has.spd){derived=true;sp=new Array(n).fill(NaN);const k=Math.max(1,Math.round(0.4*(hz||10)));
+    for(let i=k;i<n-k;i++){const dt=(t[i+k]-t[i-k])/1000; if(dt>0)sp[i]=llDist(o.lat[i-k],o.lon[i-k],o.lat[i+k],o.lon[i+k])/dt*3.6}}
+  const rng=a=>{let lo=Infinity,hi=-Infinity;for(const v of a)if(v===v){if(v<lo)lo=v;if(v>hi)hi=v}return lo===Infinity?null:[lo,hi]};
+  const vr=rng(sp); let m0=-1,m1=-1; for(let i=0;i<n;i++)if(sp[i]>5){if(m0<0)m0=i;m1=i}
+  const seg=[]; let lapNote='',lapSrc=null;
+  if(o.has.lap&&o.lap.some(v=>v>0)){
+    lapSrc='Lap column in the file'; let cur=null;
+    for(let i=1;i<n;i++){const v=o.lap[i]>0?o.lap[i]:0,pv=o.lap[i-1]>0?o.lap[i-1]:0;
+      if(v!==pv){if(pv>0&&cur!=null)seg.push({n:pv,i0:cur,i1:i,sec:(t[i]-t[cur])/1000}); cur=v>0?i:null}}
+  }else if(o.sfLine){
+    lapSrc='start/finish line stored in the VBO'; const a=o.sfLine[0],b=o.sfLine[1],cr=[];
+    for(let i=0;i<n-1;i++){const x1=o.lat[i],y1=o.lon[i],rx=o.lat[i+1]-x1,ry=o.lon[i+1]-y1,sx=b[0]-a[0],sy=b[1]-a[1],den=rx*sy-ry*sx; if(!den)continue;
+      const qx=a[0]-x1,qy=a[1]-y1,u=(qx*sy-qy*sx)/den,w=(qx*ry-qy*rx)/den;
+      if(u>=0&&u<1&&w>=0&&w<=1){const tc=t[i]+u*(t[i+1]-t[i]); if(!cr.length||tc-cr[cr.length-1].tc>20000)cr.push({tc,ib:i+1})}}
+    for(let k=0;k+1<cr.length;k++)seg.push({n:k+1,i0:cr[k].ib,i1:cr[k+1].ib,sec:(cr[k+1].tc-cr[k].tc)/1000});
+  }
+  if(!seg.length){lapSrc=null;lapNote=o.has.lap?'The Lap column in this file is all zero, so no laps could be read.':fmt==='gpx'?'A GPX has no lap data.':fmt==='vbo'?'This VBO has no start/finish line, so laps cannot be computed.':'This CSV has no Lap column, so laps cannot be read.'}
+  const laps=seg.length?seg.map(s=>{let vm=null,ln=null;for(let i=s.i0;i<s.i1;i++){const v=sp[i];if(v===v&&(vm==null||v>vm))vm=v;const l=Math.abs(o.lean[i]);if(l===l&&(ln==null||l>ln))ln=l}return{n:s.n,s:r2(s.sec),vmax:r1(vm),lean:r1(ln)}}):null;
+  const secs=laps?laps.map(l=>l.s).sort((a,b)=>a-b):[];
+  const rr=(a,f)=>a?[f(a[0]),f(a[1])]:null;
+  return{fmt,file:name,size,at:nowIso(),venue:o.venue||'',startMs:t[0],endMs:t[n-1],n,hz,durS:r1((t[n-1]-t[0])/1000),movS:m0>=0?r1((t[m1]-t[m0])/1000):null,
+    vmax:r1(vr&&vr[1]),vmaxDerived:derived,lean:rr(rng(o.lean),r1),gx:rr(rng(o.gx),r3),gz:rr(rng(o.gz),r3),
+    laps,lapSrc,lapNote,best:secs.length?secs[0]:null,med:secs.length?r2(secs[secs.length>>1]):null,notes:o.notes};
+}
+function sniffLog(name,text){
+  const head=text.slice(0,600);
+  if(/<gpx\b/i.test(head)||/^\s*<\?xml/i.test(head))return['gpx',parseGpxLog(text)];
+  if(/\[column names\]/i.test(text)||/\.vbo$/i.test(name))return['vbo',parseVboLog(text)];
+  return['csv',parseCsvLog(text)];
+}
+async function onLogFile(e){
+  const f=e.target.files[0]; if(!f)return; const s=curSess(); const m=$('#rbmsg'); if(!s)return;
+  const say=t=>{if(m)m.textContent=t}; say('Reading '+f.name+'…');
+  try{const text=await f.text(); const [fmt,o]=sniffLog(f.name,text); s.log=summariseLog(o,fmt,f.name,f.size); touch(); save(true); render()}
+  catch(err){say('Could not read that file: '+err.message+' Nothing was changed.')}
+  e.target.value='';
+}
+const ymd=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const tmLoc=ms=>new Date(ms).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+function logAlign(s){
+  const L=s.log,d=curDay(),out=[]; const ov=(x)=>{if(!x.outAt||!x.inAt)return null;return Math.min(L.endMs,Date.parse(x.inAt))-Math.max(L.startMs,Date.parse(x.outAt))};
+  if(d&&ymd(L.startMs)!==d.date)out.push({w:1,t:'The log was recorded on '+dLabel(ymd(L.startMs))+'; this day is '+dLabel(d.date)+'.'});
+  const o0=s.outAt?Date.parse(s.outAt):null,o1=s.inAt?Date.parse(s.inAt):null;
+  if(o0==null)out.push({w:0,t:'No Going out time is recorded for this session, so the log could not be checked against it.'});
+  else if(o1==null)out.push(o0>=L.startMs&&o0<=L.endMs?{w:0,t:'Going out ('+tmLoc(o0)+') falls inside the log. No Back in time to check the end.'}:{w:1,t:'Going out ('+tmLoc(o0)+') is outside the log ('+tmLoc(L.startMs)+' to '+tmLoc(L.endMs)+').'});
+  else{const v=ov(s); out.push(v>0?{w:0,t:'The log overlaps Going out to Back in ('+tmLoc(o0)+' to '+tmLoc(o1)+') by '+Math.round(v/60000)+' min.'}:{w:1,t:'The log ('+tmLoc(L.startMs)+' to '+tmLoc(L.endMs)+') does not overlap Going out to Back in ('+tmLoc(o0)+' to '+tmLoc(o1)+').'});
+    if(d){const mine=Math.max(0,v||0); for(const x of daySessions(d.id)){if(x.id===s.id)continue;const w=ov(x); if(w!=null&&w>mine){out.push({w:1,t:'This log overlaps S'+sessIndex(x)+' by '+Math.round(w/60000)+' min, more than this session. Check it is attached to the right one.'});break}}}}
+  return out;
+}
+function logCard(s){
+  const L=s.log; let h=`<div class="card"><h2>Ride log (RaceBox)</h2>`;
+  const inp=lab=>`<label class="f" style="margin-top:10px"><span>${lab}</span><input type="file" id="rb"></label><div id="rbmsg" class="muted small" style="margin-top:6px"></div>`;
+  if(!L)return h+`<p class="muted small">Attach the CSV, VBO or GPX exported from the RaceBox website for this session. The file is read on this phone and is not uploaded. Only a summary is kept.</p>`+inp('Choose file')+`</div>`;
+  const rg=(a,u)=>a?a[0]+' to '+a[1]+(u||''):'not in file';
+  h+=`<dl class="kv"><dt>File</dt><dd>${esc(L.file)} (${L.fmt.toUpperCase()}, ${Math.round(L.size/1024)} kB)</dd>
+    <dt>Recorded</dt><dd>${esc(dLabel(ymd(L.startMs)))} ${tmLoc(L.startMs)} to ${tmLoc(L.endMs)} · ${Math.floor(L.durS/60)} min ${Math.round(L.durS%60)} s${L.hz?' · '+L.hz+' Hz':''}</dd>
+    ${L.venue?`<dt>Venue</dt><dd>${esc(L.venue)}</dd>`:''}
+    <dt>Moving</dt><dd>${L.movS==null?'not in file':Math.floor(L.movS/60)+' min '+Math.round(L.movS%60)+' s above 5 km/h'}</dd>
+    <dt>Top speed</dt><dd>${L.vmax==null?'not in file':L.vmax+' km/h'+(L.vmaxDerived?' (derived from position)':'')}</dd>
+    <dt>Lean angle</dt><dd>${rg(L.lean,'°')}</dd>
+    <dt>Longitudinal g</dt><dd>${rg(L.gx)}</dd>
+    <dt>Vertical g</dt><dd>${rg(L.gz)}</dd></dl>`;
+  if(L.laps){
+    h+=`<h3>Laps <span class="muted small">from the ${esc(L.lapSrc)}</span></h3><div class="muted small">${L.laps.length} timed lap${L.laps.length===1?'':'s'} · best ${fmtLap(L.best)} · median ${fmtLap(L.med)}</div>
+      <div class="scroller"><table class="num"><thead><tr><th>Lap</th><th>Time</th><th>Top km/h</th><th>Max lean °</th></tr></thead><tbody>${L.laps.map(l=>`<tr><td>${l.n}</td><td>${fmtLap(l.s)}${l.s===L.best?' ★':''}${l.s>L.med*1.15?' slow':''}</td><td>${l.vmax==null?'–':l.vmax}</td><td>${l.lean==null?'–':l.lean}</td></tr>`).join('')}</tbody></table></div>
+      <div class="muted small" style="margin-top:6px">Laps are counted between start/finish crossings, so the out lap and in lap are not included. "slow" means more than 15% over the median.${L.lapSrc.indexOf('VBO')>=0?' Computed here from the line in the file, so times may differ from the RaceBox app by up to one sample.':''}</div>
+      <div style="margin-top:8px"><button class="sm" data-a="uselaps">Use for Laps and Best lap</button></div>`;
+  }else h+=`<p class="muted small">Laps: ${esc(L.lapNote)}</p>`;
+  const al=logAlign(s); h+=al.map(a=>`<div class="banner${a.w?'':' ok'}" style="margin-top:8px;${a.w?'':'background:var(--soft);color:var(--ink)'}">${esc(a.t)}</div>`).join('');
+  if(L.notes.length)h+=`<p class="muted small">${L.notes.map(esc).join(' ')}</p>`;
+  h+=inp('Replace with another file')+`<div style="margin-top:8px"><button class="dng sm" data-a="rmlog">Remove log</button></div></div>`;
+  return h;
+}
+
+const logCsv=s=>{const L=s.log;return L?[L.laps?L.laps.length:'',L.best,L.med,L.vmax,L.lean?L.lean[0]:'',L.lean?L.lean[1]:'']:['','','','','','']};
 
 /* ---------- actions ---------- */
 let armed=null;
@@ -523,10 +662,10 @@ const download=(name,mime,text)=>{
   }
 };
 function csv(){
-  const cols=['date','track','session','out','in','airC','trackC','surface','humidity','windKmh','hPa','tyreF','tyreR','warmF','warmR','warmOnMin','targetF_psi','targetR_psi','outF_psi','outR_psi','inF_psi','inR_psi','inMinAfterPit','effort','intent','feelF','feelR','laps','best','notes',...S.bike.adjusters.map(a=>'setup_'+a.id)];
+  const cols=['date','track','session','out','in','airC','trackC','surface','humidity','windKmh','hPa','tyreF','tyreR','warmF','warmR','warmOnMin','targetF_psi','targetR_psi','outF_psi','outR_psi','inF_psi','inR_psi','inMinAfterPit','effort','intent','feelF','feelR','laps','best','notes','log_laps','log_best_s','log_median_s','log_vmax_kmh','log_lean_min','log_lean_max',...S.bike.adjusters.map(a=>'setup_'+a.id)];
   const q=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const rows=S.sessions.slice().sort((a,b)=>a.createdAt<b.createdAt?-1:1).map(s=>{const d=day(s.dayId),t=d&&track(d.trackId);
-    return [d&&d.date,t&&t.name,sessIndex(s),s.outAt,s.inAt,s.airT,s.trackT,s.surface,s.rh,s.wind,s.hpa,tyreName(s.tyreF),tyreName(s.tyreR),s.warmF,s.warmR,s.warmOnMin,s.targetF,s.targetR,s.pStartF,s.pStartR,s.pInF,s.pInR,s.pInMin,s.effort,s.intent.join('; '),s.feelF.join('; '),s.feelR.join('; '),s.laps,s.best,s.notes,...S.bike.adjusters.map(a=>s.setup[a.id])].map(q).join(',')});
+    return [d&&d.date,t&&t.name,sessIndex(s),s.outAt,s.inAt,s.airT,s.trackT,s.surface,s.rh,s.wind,s.hpa,tyreName(s.tyreF),tyreName(s.tyreR),s.warmF,s.warmR,s.warmOnMin,s.targetF,s.targetR,s.pStartF,s.pStartR,s.pInF,s.pInR,s.pInMin,s.effort,s.intent.join('; '),s.feelF.join('; '),s.feelR.join('; '),s.laps,s.best,s.notes,...logCsv(s),...S.bike.adjusters.map(a=>s.setup[a.id])].map(q).join(',')});
   return [cols.join(','),...rows].join('\n');
 }
 function doImport(e){
@@ -552,6 +691,8 @@ document.addEventListener('click',async e=>{
     case 'newsession': newSession(); render(); break;
     case 'out': if(s){s.outAt=nowIso(); s.status='out'; touch(); render(); stampWx(s)} break;
     case 'back': if(s){s.inAt=nowIso(); s.status='in'; touch(); render()} break;
+    case 'uselaps': if(s&&s.log&&s.log.laps){s.laps=s.log.laps.length; s.best=fmtLap(s.log.best); touch(); render()} break;
+    case 'rmlog': if(s)arm(el,()=>{s.log=null; touch(); render()},'Tap again to remove'); break;
     case 'stamp': if(s)stampWx(s); break;
     case 'use': if(s){s['pStart'+el.dataset.e]=+el.dataset.v; touch(); const t=document.getElementById('sessions.'+s.id+'.pStart'+el.dataset.e); if(t)t.value=fmtPIn(s['pStart'+el.dataset.e]); refreshLive()} break;
     case 'tag': if(s){const f=el.dataset.f; const i=s[f].indexOf(v); if(i>=0)s[f].splice(i,1); else s[f].push(v); touch(); el.classList.toggle('on')} break;
